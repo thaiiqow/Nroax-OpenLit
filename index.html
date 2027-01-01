@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="theme-color" content="#000000">
 <title>Nroax</title>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Nroax">
 <style>
 :root{--bg:#000;--fg:#fff;--mute:#8e8e93;--accent:#5b8df6;--tint:rgba(255,255,255,.07);--rim:rgba(255,255,255,.55);--line:rgba(128,128,128,.25);--seg:rgba(128,128,128,.22);--blur:10px;color-scheme:dark}
 :root[data-theme=light]{--bg:#f2f3f7;--fg:#000;--tint:rgba(255,255,255,.35);--rim:#fff;color-scheme:light}
@@ -37,11 +42,11 @@ header{position:fixed;z-index:2;top:calc(10px + env(safe-area-inset-top));left:1
 #log{position:absolute;inset:0;overflow-y:auto;padding:calc(86px + env(safe-area-inset-top)) 16px 120px;display:flex;flex-direction:column;gap:12px}
 #hello{margin:auto;text-align:center;font-size:32px;font-weight:800;line-height:1.5}
 #hello p:last-child{color:var(--mute)}
-.msg{max-width:85%;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg{font-weight:800;max-width:85%;white-space:pre-wrap;overflow-wrap:anywhere}
 .me{align-self:flex-end;background:var(--accent);color:#fff;padding:10px 16px;border-radius:22px}
 .bot{align-self:flex-start}
 
-form{position:fixed;z-index:2;left:16px;right:16px;bottom:calc(12px + env(safe-area-inset-bottom));max-width:700px;margin:auto;display:flex;align-items:flex-end;padding:7px;min-height:64px}
+form.glass{position:fixed;z-index:2;left:16px;right:16px;bottom:calc(12px + env(safe-area-inset-bottom));max-width:700px;margin:auto;display:flex;align-items:flex-end;padding:7px;min-height:64px}
 textarea{flex:1;min-width:0;resize:none;outline:0;padding:13px 18px;height:50px;max-height:130px;text-align:center}
 textarea:focus,textarea:not(:placeholder-shown){text-align:left}
 textarea::placeholder{color:var(--mute)}
