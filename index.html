@@ -70,6 +70,13 @@ textarea:focus,textarea:focus-visible{outline:none}
 form.glass{bottom:calc(12px + max(var(--kb,0px),env(safe-area-inset-bottom)));transition:bottom .32s cubic-bezier(.25,.8,.25,1),transform .35s}
 form.glass.press{transform:none}
 #log{bottom:var(--kb,0px);transition:bottom .32s cubic-bezier(.25,.8,.25,1)}
+.add{width:50px;height:50px;flex:none;font-size:30px;font-weight:200}
+textarea{text-align:left!important;padding-left:6px}
+form.has-file .send{display:block!important}
+.pics{display:flex;gap:10px;overflow-x:auto;margin:4px 0 10px}
+.pics a{flex:none}.pics img{display:block;width:150px;height:190px;object-fit:cover;border-radius:18px}
+.bot{max-width:100%;flex:none}.me{flex:none}
+.source{display:table;margin-top:10px;padding:5px 12px;border-radius:14px;background:var(--seg);color:var(--mute);font-size:13px;text-decoration:none}
 </style>
 </head>
 <body>
@@ -80,6 +87,8 @@ form.glass.press{transform:none}
 </header>
 <main id="log"></main>
 <form class="glass" id="form">
+ <button type="button" class="add" id="attach" aria-label="Прикрепить фото">+</button>
+ <input type="file" id="file" accept="image/*" hidden>
  <textarea id="text" rows="1" placeholder="Спросите что угодно" aria-label="Сообщение"></textarea>
  <button class="send" aria-label="Отправить">↑</button>
 </form>
@@ -154,18 +163,44 @@ const physics=[
  [/мощност/,'Мощность: P = A / t (работа, делённая на время).'],
  [/работ[аыу].*(физик|формул)|механическ[а-я]* работ/,'Механическая работа: A = F·s, если сила направлена по движению.']
 ];
+async function api(host,params){
+  const res=await fetch(`https://${host}/w/api.php?`+new URLSearchParams({action:'query',format:'json',origin:'*',...params}));
+  if(!res.ok)throw Error(res.status);
+  return Object.values((await res.json()).query?.pages||{}).sort((a,b)=>a.index-b.index);
+}
+async function search(q){
+  const query=q.replace(/^(найди|поищи|покажи|расскажи про|расскажи о|что такое|кто такой|кто такая)\s+/i,'').replace(/[?!.]+$/,'');
+  const [page]=await api('ru.wikipedia.org',{generator:'search',gsrsearch:query,gsrlimit:1,prop:'extracts|info|pageimages|langlinks',exintro:1,explaintext:1,inprop:'url',pithumbsize:500,lllang:'en'});
+  if(!page)return{text:'Ничего не нашла. Попробуй написать короче или по-другому.'};
+  let images=page.thumbnail?[page.thumbnail.source]:[];
+  try{ // ещё картинки с Викисклада
+    const files=await api('commons.wikimedia.org',{generator:'search',gsrsearch:'filetype:bitmap '+(page.langlinks?.[0]['*']||page.title),gsrnamespace:6,gsrlimit:6,prop:'imageinfo',iiprop:'url',iiurlwidth:500});
+    images.push(...files.map(f=>f.imageinfo?.[0].thumburl).filter(Boolean));
+  }catch(e){}
+  let text=page.extract||'';
+  if(text.length>600)text=text.slice(0,600).replace(/\s+\S*$/,'')+'…';
+  return{text:page.title+'\n\n'+text,images:[...new Set(images)].slice(0,6),link:page.fullurl};
+}
 async function askNroax(messages){
   const q=messages[messages.length-1].text;
   const math=algebra(q);if(math)return math;
   const found=physics.find(p=>p[0].test(q.toLowerCase().replace(/ё/g,'е')));
   if(found)return found[1];
-  return 'Пока я умею решать примеры, линейные и квадратные уравнения и отвечать на базовые вопросы по физике.';
+  if(/^(привет|здравствуй|хай|добрый)/i.test(q))return 'Привет! Могу решить пример, ответить по физике или что-нибудь найти.';
+  try{return await search(q)}catch(e){return 'Поиск не сработал. Проверь интернет и попробуй ещё раз.'}
 }
 
 function bubble(m){
   const d=document.createElement('div');
   d.className='msg '+(m.role==='user'?'me':'bot');
-  d.textContent=m.text;$('log').append(d);$('log').scrollTop=1e9;
+  d.textContent=m.text;
+  if(m.images?.length){
+    const row=document.createElement('div');row.className='pics';
+    m.images.forEach(src=>{const a=document.createElement('a'),i=new Image();a.href=src;a.target='_blank';i.src=src;i.alt='';i.onerror=()=>a.remove();a.append(i);row.append(a)});
+    d.prepend(row);
+  }
+  if(m.link){const a=document.createElement('a');a.className='source';a.href=m.link;a.target='_blank';a.textContent='Источник: Википедия';d.append(a)}
+  $('log').append(d);$('log').scrollTop=1e9;
 }
 function open(c){
   chat=c;$('side').hidden=true;
@@ -179,7 +214,7 @@ function look(){
 document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{data[b.parentNode.dataset.key]=b.value;save();look()});
 $('menu').onclick=()=>{
   $('chats').textContent=data.chats.length?'':'Чатов пока нет';
-  data.chats.forEach(c=>{const b=document.createElement('button');b.textContent=c.messages[0].text.slice(0,40);b.onclick=()=>open(c);$('chats').append(b)});
+  data.chats.forEach(c=>{const b=document.createElement('button');b.textContent=c.messages[0].text.slice(0,40)||'Фото';b.onclick=()=>open(c);$('chats').append(b)});
   $('side').hidden=false;
 };
 $('close').onclick=()=>$('side').hidden=true;
@@ -195,11 +230,28 @@ t.oninput=()=>{t.style.height='50px';t.style.height=t.scrollHeight+'px'};
 t.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('form').requestSubmit()}};
 $('form').onsubmit=async e=>{
   e.preventDefault();
-  const text=t.value.trim();if(!text)return;
+  const text=t.value.trim(),img=photo;if(!text&&!img)return;setPhoto(null);
   if(!chat){chat={messages:[]};data.chats.unshift(chat);$('log').innerHTML=''}
   const c=chat,add=m=>{c.messages.push(m);save();if(chat===c)bubble(m)};
-  add({role:'user',text});t.value='';t.oninput();
-  add({role:'bot',text:await askNroax(c.messages)});
+  add({role:'user',text,images:img?[img]:[]});t.value='';t.oninput();
+  const wait=document.createElement('div');wait.className='msg bot';wait.textContent='Думаю…';$('log').append(wait);
+  const a=text?await askNroax(c.messages):'Фото получила, но видеть изображения я пока не умею.';
+  wait.remove();add({role:'bot',...(typeof a==='string'?{text:a}:a)});
+};
+
+// вложения: уменьшаем фото, чтобы оно помещалось в память
+let photo=null;
+function setPhoto(p){photo=p;$('form').classList.toggle('has-file',!!p);$('attach').textContent=p?'✓':'+';t.placeholder=p?'Фото прикреплено':'Спросите что угодно'}
+$('attach').onclick=()=>photo?setPhoto(null):$('file').click();
+$('file').onchange=()=>{
+  const f=$('file').files[0];$('file').value='';if(!f)return;
+  const img=new Image(),url=URL.createObjectURL(f);
+  img.onload=()=>{
+    const k=Math.min(1,600/Math.max(img.width,img.height)),cv=document.createElement('canvas');
+    cv.width=img.width*k;cv.height=img.height*k;cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+    setPhoto(cv.toDataURL('image/jpeg',.8));URL.revokeObjectURL(url);
+  };
+  img.src=url;
 };
 
 // блик за пальцем и упругое нажатие
