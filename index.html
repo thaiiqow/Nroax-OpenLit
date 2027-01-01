@@ -190,6 +190,52 @@ async function askNroax(messages){
   try{return await search(q)}catch(e){return 'Поиск не сработал. Проверь интернет и попробуй ещё раз.'}
 }
 
+// зрение: текст на фото (Tesseract.js) и предметы (MobileNet)
+const loaded={};
+const lib=src=>loaded[src]||=new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/'+src;s.onload=ok;s.onerror=()=>{delete loaded[src];s.remove();no()};document.head.append(s)});
+
+function findMath(text){
+  const out=[];
+  for(const line of text.split('\n')){
+    const clean=line.replace(/^\s*(№\s*)?\d+\s*[).]\s+/,'').replace(/[—–−]/g,'-');
+    for(let part of clean.match(/[0-9xх(√\-][0-9xх+\-*\/^().,=√²·×÷:\s]*/g)||[]){
+      part=part.trim().replace(/[.,:]+$/,'');
+      if(!/\d/.test(part)||!/[\dxх)²]\s*[+\-*\/^=·×÷:]\s*[\dxх(√\-]/.test(part))continue;
+      const a=algebra(part);
+      if(a&&!a.startsWith('Такой'))out.push(part+'\n'+a);
+    }
+  }
+  return out;
+}
+let ocr;
+async function readText(img){
+  await lib('tesseract.js@5.1.1/dist/tesseract.min.js');
+  ocr||=Tesseract.createWorker('rus+eng').catch(e=>{ocr=null;throw e});
+  const {data}=await (await ocr).recognize(img);
+  return data.confidence>45?data.text.trim():'';
+}
+let net;
+async function seeObject(src){
+  await lib('@tensorflow/tfjs@4.22.0/dist/tf.min.js');
+  await lib('@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js');
+  net||=mobilenet.load({version:2,alpha:1}).catch(e=>{net=null;throw e});
+  const img=new Image();img.src=src;await img.decode();
+  const [best]=await (await net).classify(img);
+  if(!best||best.probability<.2)return 'Не могу уверенно сказать, что на фото.';
+  let name=best.className.split(',')[0];
+  try{const [p]=await api('en.wikipedia.org',{titles:name,redirects:1,prop:'langlinks',lllang:'ru'});name=p.langlinks[0]['*']}catch(e){}
+  return `Похоже, на фото: ${name} (уверенность ${Math.round(best.probability*100)}%).`;
+}
+async function askImage(src){
+  try{
+    const text=await readText(src);
+    const solved=findMath(text);
+    if(solved.length)return solved.join('\n\n')+'\n\nПроверь, что пример прочитан верно.';
+    if((text.match(/[a-zа-яё]{3,}/gi)||[]).length>=2)return 'Текст на фото:\n\n'+text;
+    return await seeObject(src);
+  }catch(e){return 'Не получилось разобрать фото. Проверь интернет и попробуй ещё раз.'}
+}
+
 function bubble(m){
   const d=document.createElement('div');
   d.className='msg '+(m.role==='user'?'me':'bot');
@@ -230,26 +276,26 @@ t.oninput=()=>{t.style.height='50px';t.style.height=t.scrollHeight+'px'};
 t.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('form').requestSubmit()}};
 $('form').onsubmit=async e=>{
   e.preventDefault();
-  const text=t.value.trim(),img=photo;if(!text&&!img)return;setPhoto(null);
+  const text=t.value.trim(),img=photo,big=full;if(!text&&!img)return;setPhoto(null);
   if(!chat){chat={messages:[]};data.chats.unshift(chat);$('log').innerHTML=''}
   const c=chat,add=m=>{c.messages.push(m);save();if(chat===c)bubble(m)};
   add({role:'user',text,images:img?[img]:[]});t.value='';t.oninput();
   const wait=document.createElement('div');wait.className='msg bot';wait.textContent='Думаю…';$('log').append(wait);
-  const a=text?await askNroax(c.messages):'Фото получила, но видеть изображения я пока не умею.';
+  const a=img?await askImage(big):await askNroax(c.messages);
   wait.remove();add({role:'bot',...(typeof a==='string'?{text:a}:a)});
 };
 
 // вложения: уменьшаем фото, чтобы оно помещалось в память
-let photo=null;
+let photo=null,full=null;
 function setPhoto(p){photo=p;$('form').classList.toggle('has-file',!!p);$('attach').textContent=p?'✓':'+';t.placeholder=p?'Фото прикреплено':'Спросите что угодно'}
 $('attach').onclick=()=>photo?setPhoto(null):$('file').click();
 $('file').onchange=()=>{
   const f=$('file').files[0];$('file').value='';if(!f)return;
   const img=new Image(),url=URL.createObjectURL(f);
   img.onload=()=>{
-    const k=Math.min(1,600/Math.max(img.width,img.height)),cv=document.createElement('canvas');
-    cv.width=img.width*k;cv.height=img.height*k;cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
-    setPhoto(cv.toDataURL('image/jpeg',.8));URL.revokeObjectURL(url);
+    const shrink=max=>{const k=Math.min(1,max/Math.max(img.width,img.height)),cv=document.createElement('canvas');
+      cv.width=img.width*k;cv.height=img.height*k;cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);return cv.toDataURL('image/jpeg',.85)};
+    full=shrink(1800);setPhoto(shrink(600));URL.revokeObjectURL(url);
   };
   img.src=url;
 };
