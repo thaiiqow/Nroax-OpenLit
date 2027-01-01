@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="theme-color" content="#000000">
 <title>Nroax</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -82,6 +83,12 @@ form.has-file .send{display:block!important}
 .think summary::-webkit-details-marker{display:none}
 .think summary::after{content:" ⌄"}.think[open] summary::after{content:" ⌃"}
 .think div{white-space:pre-wrap;border-left:2px solid var(--line);padding-left:10px;margin-top:6px}
+.map{position:relative;isolation:isolate;height:320px;border-radius:22px;overflow:hidden;margin:4px 0 12px;font-weight:400;color:#000}
+.map>div:first-child{height:100%}
+.map>button{position:absolute;z-index:1000;top:10px;right:10px;width:44px;height:44px;border-radius:50%;background:#000a;color:#fff;font-size:22px}
+.map.full{position:fixed;inset:0;z-index:5;height:auto;border-radius:0;margin:0;padding-top:env(safe-area-inset-top)}
+.map.full>button{top:calc(10px + env(safe-area-inset-top))}
+.pin{background:var(--accent);color:#fff;border:2px solid #fff;border-radius:50%;text-align:center;font:700 13px/24px system-ui}
 </style>
 </head>
 <body>
@@ -294,11 +301,83 @@ async function generate(q,onText){
   }
   return male(answer.trim());
 }
+// погода (Open-Meteo) и карта (OpenStreetMap)
+async function getJSON(url){const r=await fetch(url);if(!r.ok)throw Error(r.status);return r.json()}
+let lastOSM=0;
+async function nominatim(q,extra={}){ // не чаще раза в секунду, таковы правила OSM
+  await new Promise(r=>setTimeout(r,Math.max(0,lastOSM+1100-Date.now())));lastOSM=Date.now();
+  return getJSON('https://nominatim.openstreetmap.org/search?'+new URLSearchParams({q,format:'jsonv2',limit:5,'accept-language':'ru',...extra}));
+}
+// «в Москве», «Южно-Сахалинска» -> пробуем разные окончания
+const forms=c=>[...new Set([c,c.replace(/[еуы]$/i,''),c.replace(/а$/i,''),c.replace(/[еыу]$/i,'а'),c.replace(/и$/i,'ь'),c.replace(/и$/i,'я'),c.replace(/ом$/i,'ий')])];
+async function findCity(name){
+  for(const f of forms(name)){const [hit]=await nominatim(f,{featureType:'settlement',limit:1});if(hit)return hit}
+  return null;
+}
+const strip=(q,list)=>q.split(/\s+/).filter(w=>w&&!list.test(w)).join(' ');
+const STOP=/^(а|какая|какой|какое|сейчас|сегодня|завтра|будет|ли|идет|в|во|на|по|городе|город|прогноз|погод[а-я]*|сколько|градус[а-я]*|дождь|снег|покажи|скажи|узнай|найди|там|мне|у|нас|пожалуйста|неделю)$/i;
+const isWeather=q=>/погод|градус(ов|а)? (в|во|на) |прогноз|(будет|идет) (ли )?(дождь|снег)/i.test(q);
+const SKY=c=>c===0?'ясно ☀️':c<3?'переменная облачность ⛅':c===3?'пасмурно ☁️':c<50?'туман 🌫️':c<70?'дождь 🌧️':c<80?'снег ❄️':c<83?'ливень 🌧️':c<87?'снегопад 🌨️':'гроза ⛈️';
+async function weather(q){
+  const name=strip(q.replace(/[?!.,;:]/g,' '),STOP);
+  if(!name)return 'В каком городе? Напиши, например: «Погода Холмск».';
+  const city=await findCity(name);if(!city)return `Не нашёл город «${name}».`;
+  const w=await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=3&wind_speed_unit=ms`);
+  const t=v=>(v>0?'+':'')+Math.round(v)+'°',c=w.current,d=w.daily;
+  const days=['Сегодня','Завтра','Послезавтра'].map((n,i)=>`${n}: ${t(d.temperature_2m_min[i])}…${t(d.temperature_2m_max[i])}, ${SKY(d.weather_code[i])}, осадки ${d.precipitation_probability_max[i]??'?'}%`);
+  return `${city.name||name}: сейчас ${t(c.temperature_2m)}, ${SKY(c.weather_code)}\nОщущается как ${t(c.apparent_temperature)}, ветер ${Math.round(c.wind_speed_10m)} м/с\n\n${days.join('\n')}\n\nДанные: Open-Meteo`;
+}
+const KINDS=[
+ [/достопримечательност|интересные места|что посмотреть/i,['tourism~"attraction|museum|viewpoint"','historic~"monument|memorial"']],
+ [/музе/i,['tourism=museum']],[/кафе|кофе/i,['amenity=cafe']],[/ресторан/i,['amenity=restaurant']],[/аптек/i,['amenity=pharmacy']],
+ [/супермаркет|магазин/i,['shop~"supermarket|convenience|mall"']],[/банкомат/i,['amenity=atm']],[/банк/i,['amenity=bank']],
+ [/больниц|поликлиник/i,['amenity~"hospital|clinic"']],[/школ/i,['amenity=school']],[/парк/i,['leisure=park']],
+ [/гостиниц|отел/i,['tourism~"hotel|hostel"']],[/заправ|азс/i,['amenity=fuel']],[/кинотеатр/i,['amenity=cinema']],[/остановк/i,['highway=bus_stop']]
+];
+const isMap=q=>/на карте|^где |(^|\s)(улица|ул\.?|проспект|пр-т|переулок|бульвар|шоссе)\s/i.test(q)||
+  (/^(найди|покажи|поищи)\s/i.test(q)&&(/\s(в|во|на|около|возле)\s/i.test(q)||KINDS.some(k=>k[0].test(q))));
+async function mapSearch(q){
+  const rest=q.replace(/[?!;]/g,' ').replace(/на карте/i,' ').replace(/^\s*(найди|покажи|поищи|где находится|где)\s+/i,'').replace(/\s+/g,' ').trim();
+  const kind=KINDS.find(k=>k[0].test(rest));
+  let points=[];
+  if(kind){
+    const name=rest.split(/\s+/).filter(w=>!kind[0].test(w)&&!/^(в|во|на|около|возле|города|город|городе|все|интересные|места|что|посмотреть)$/i.test(w)).join(' ');
+    if(!name)return 'В каком городе искать? Например: «Найди аптеки в Холмске».';
+    const city=await findCity(name);if(!city)return `Не нашёл город «${name}».`;
+    const query='[out:json][timeout:20];('+kind[1].map(f=>`nwr[${f}][name](around:9000,${city.lat},${city.lon});`).join('')+');out center 40;';
+    const res=await getJSON('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(query));
+    points=res.elements.slice(0,10).map(e=>({lat:e.lat??e.center.lat,lon:e.lon??e.center.lon,name:e.tags.name,
+      info:[e.tags['addr:street'],e.tags['addr:housenumber']].filter(Boolean).join(', ')}));
+  }else{
+    const parts=rest.split(/\s(?:в|во)\s/i);
+    let found=await nominatim(parts.join(', '));
+    if(!found.length&&parts[1]){const city=await findCity(parts[1]);if(city)found=await nominatim(parts[0]+', '+city.name)}
+    points=found.map(p=>({lat:+p.lat,lon:+p.lon,name:p.name||p.display_name.split(',')[0],info:p.display_name}));
+  }
+  if(!points.length)return 'Ничего не нашёл на карте. Проверь название и добавь город.';
+  return{text:points.map((p,i)=>`${i+1}. ${p.name}${p.info?'\n'+p.info:''}`).join('\n\n'),map:points};
+}
+async function drawMap(box,points){
+  try{await lib('leaflet@1.9.4/dist/leaflet.js')}catch(e){box.textContent='Карта не загрузилась.';return}
+  const el=document.createElement('div'),btn=document.createElement('button');
+  btn.type='button';btn.textContent='⤢';btn.setAttribute('aria-label','Развернуть карту');box.append(el,btn);
+  const map=L.map(el,{scrollWheelZoom:false});
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+  const marks=points.map((p,i)=>{const label=document.createElement('div');label.textContent=p.name;
+    return L.marker([p.lat,p.lon],{icon:L.divIcon({className:'pin',html:String(i+1),iconSize:[28,28]})}).addTo(map).bindPopup(label)});
+  const fit=()=>{map.invalidateSize();map.fitBounds(L.featureGroup(marks).getBounds(),{padding:[30,30],maxZoom:16})};
+  fit();
+  btn.onclick=()=>{const full=box.classList.toggle('full');btn.textContent=full?'×':'⤢';fit()};
+}
 async function askNroax(messages,onText,think){
   const q=messages[messages.length-1].text;
   think('Читаю вопрос.');
   const math=algebra(q);if(math){think('Это математика: считаю по правилам, по порядку действий.');return math}
   if(/√|\d\s*[+*\/^=×÷·−]\s*[\dx(√]|[⁰-⁹²³]|\d\s*-\s*\d.*=/.test(q))return 'Такой пример я пока не умею решать.';
+  try{
+    if(isWeather(q)){think('Смотрю погоду.');return await weather(q)}
+    if(isMap(q)){think('Ищу на карте OpenStreetMap.');return await mapSearch(q)}
+  }catch(e){return 'Сервис не ответил. Проверь интернет и попробуй ещё раз.'}
   const found=physics.find(p=>p[0].test(q.toLowerCase().replace(/ё/g,'е')));
   if(found){think('Это вопрос по физике: беру нужную формулу.');return found[1]}
   const wantSearch=/^(найди|поищи|покажи|расскажи про|расскажи о|что такое|кто такой|кто такая)\s/i.test(q)&&!/congrie|nroax/i.test(q);
@@ -378,6 +457,7 @@ function bubble(m){
   }
   if(m.link){const a=document.createElement('a');a.className='source';a.href=m.link;a.target='_blank';a.textContent='Источник: Википедия';d.append(a)}
   if(m.thought)d.prepend(thinkBlock(m.thought));
+  if(m.map){const box=document.createElement('div');box.className='map';d.prepend(box);setTimeout(()=>drawMap(box,m.map))}
   $('log').append(d);$('log').scrollTop=1e9;
 }
 function open(c){
