@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="theme-color" content="#000000">
 <title>Nroax</title>
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -18,7 +18,8 @@
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;overflow:hidden}
 body{background:var(--bg);color:var(--fg);font:17px/1.4 -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
-body::before{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(60% 35% at 15% 10%,rgba(40,70,170,.22),transparent),radial-gradient(70% 35% at 100% 95%,rgba(30,140,190,.25),transparent)}
+body::before{content:"";position:fixed;inset:0 0 -100lvh;pointer-events:none;background:radial-gradient(60vw 35vh at 15vw 10vh,rgba(40,70,170,.22),transparent),radial-gradient(70vw 35vh at 100vw 92vh,rgba(30,140,190,.25),transparent)}
+body{touch-action:manipulation}
 button,input,textarea{font:inherit;color:inherit;border:0;background:none}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -65,6 +66,10 @@ h2{font-size:19px;margin:28px 0 12px}
 #wipe{background:var(--seg);border-radius:14px;padding:12px 18px}
 .new{margin-top:auto;align-self:flex-start;background:var(--accent);color:#fff;font-weight:700;padding:17px 32px;flex:none}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+textarea:focus,textarea:focus-visible{outline:none}
+form.glass{bottom:calc(12px + max(var(--kb,0px),env(safe-area-inset-bottom)));transition:bottom .32s cubic-bezier(.25,.8,.25,1),transform .35s}
+form.glass.press{transform:none}
+#log{bottom:var(--kb,0px);transition:bottom .32s cubic-bezier(.25,.8,.25,1)}
 </style>
 </head>
 <body>
@@ -145,6 +150,18 @@ document.querySelectorAll('.glass').forEach(g=>{
   g.onpointermove=move;
   g.onpointerup=g.onpointerleave=g.onpointercancel=()=>g.classList.remove('press');
 });
+// клавиатура: поднимаем поле плавно и не даём странице уезжать
+const vv=window.visualViewport;
+function keyboard(){
+  const typing=document.activeElement===t;
+  const kb=typing&&vv?Math.max(0,innerHeight-vv.height):0;
+  document.documentElement.style.setProperty('--kb',kb+'px');
+  scrollTo(0,0);
+  $('log').scrollTop=chat?1e9:0;
+}
+vv&&vv.addEventListener('resize',keyboard);
+t.addEventListener('focus',()=>setTimeout(keyboard,50));
+t.addEventListener('blur',keyboard);
 look();open(null);
 </script>
 </body>
