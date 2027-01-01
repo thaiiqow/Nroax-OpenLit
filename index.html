@@ -75,7 +75,7 @@ form.glass.press{transform:none}
 <body>
 <header>
  <button class="glass round" id="menu" aria-label="Меню">=</button>
- <div class="glass model"><b>Nroax</b><span>заглушка</span></div>
+ <div class="glass model"><b>Nroax</b><span>бета</span></div>
  <button class="glass round" id="plus" aria-label="Новый чат">+</button>
 </header>
 <main id="log"></main>
@@ -98,9 +98,68 @@ let data={theme:'dark',glass:'full',chats:[]},chat=null;
 try{Object.assign(data,JSON.parse(localStorage.getItem('nroax'))||{})}catch(e){}
 const save=()=>{try{localStorage.setItem('nroax',JSON.stringify(data))}catch(e){}};
 
-// сюда позже подключим настоящую модель
+// инструменты Nroax: алгебра и физика
+function parse(s){ // выражение -> многочлен [c0,c1,c2]
+  let i=0;const bad=()=>{throw Error('bad')};
+  const add=(a,b,k=1)=>[0,1,2].map(n=>a[n]+k*b[n]);
+  const mul=(a,b)=>{const r=[0,0,0];a.forEach((x,p)=>b.forEach((y,q)=>{if(x&&y){if(p+q>2)bad();r[p+q]+=x*y}}));return r};
+  const num=a=>(a[1]||a[2])?bad():a[0];
+  const sum=()=>{let a=term();while(s[i]==='+'||s[i]==='-'){const k=s[i++]==='+'?1:-1;a=add(a,term(),k)}return a};
+  const term=()=>{let a=unary();for(;;){
+    if(s[i]==='*'){i++;a=mul(a,unary())}
+    else if(s[i]==='/'){i++;const d=num(unary());if(!d)throw Error('zero');a=a.map(x=>x/d)}
+    else if(i<s.length&&/[\dx(√]/.test(s[i]))a=mul(a,power());
+    else return a}};
+  const unary=()=>s[i]==='-'?(i++,unary().map(x=>-x)):s[i]==='+'?(i++,unary()):power();
+  const power=()=>{let a=atom();if(s[i]==='^'){i++;const n=num(unary());
+    if(!a[1]&&!a[2])return[a[0]**n,0,0];
+    if(n!==1&&n!==2)bad();if(n===2)a=mul(a,a)}return a};
+  const atom=()=>{
+    if(s[i]==='('){i++;const a=sum();if(s[i++]!==')')bad();return a}
+    if(s[i]==='√'){i++;const v=num(atom());if(v<0)bad();return[Math.sqrt(v),0,0]}
+    if(s[i]==='x'){i++;return[0,1,0]}
+    const m=/^\d+(\.\d+)?/.exec(s.slice(i));if(!m)bad();i+=m[0].length;return[+m[0],0,0]};
+  const r=sum();if(i<s.length||r.some(x=>!isFinite(x)))bad();return r;
+}
+const fmt=n=>String(Math.round(n*1e6)/1e6||0).replace('.',',');
+function algebra(text){
+  const s=text.toLowerCase().replace(/реши(ть)?|уравнение|пример|вычисли|посчитай|сколько будет/g,'')
+    .replace(/х/g,'x').replace(/²/g,'^2').replace(/[·×]/g,'*').replace(/[:÷]/g,'/').replace(/[−–]/g,'-')
+    .replace(/,/g,'.').replace(/\s/g,'').replace(/[=?.]+$/,'');
+  if(!/\d|x/.test(s)||!/^[\dx+\-*\/^().=√]+$/.test(s))return null;
+  try{
+    const p=s.split('=');
+    if(p.length===1){const r=parse(s);return r[1]||r[2]?'Чтобы решить уравнение, напиши его со знаком «=».':'Ответ: '+fmt(r[0])}
+    if(p.length!==2)return null;
+    const l=parse(p[0]),r=parse(p[1]),[c,b,a]=l.map((v,n)=>v-r[n]);
+    if(!a&&!b)return c?'Решений нет.':'Подходит любое x.';
+    if(!a)return `Переносим x влево, числа вправо: ${fmt(b)}x = ${fmt(-c)}\nx = ${fmt(-c/b)}`;
+    const D=b*b-4*a*c,head=`a = ${fmt(a)}, b = ${fmt(b)}, c = ${fmt(c)}\nD = b² − 4ac = ${fmt(D)}\n`;
+    if(D<0)return head+'D < 0, действительных корней нет.';
+    if(!D)return head+'x = '+fmt(-b/(2*a));
+    return head+`x₁ = ${fmt((-b+Math.sqrt(D))/(2*a))}\nx₂ = ${fmt((-b-Math.sqrt(D))/(2*a))}`;
+  }catch(e){return e.message==='zero'?'На ноль делить нельзя.':'Такой пример я пока не умею решать.'}
+}
+const physics=[
+ [/скорост[ьи] света/,'Скорость света в вакууме: около 300 000 км/с.'],
+ [/скорост/,'Скорость: v = s / t, где s это путь, а t это время.'],
+ [/плотност/,'Плотность: ρ = m / V (масса, делённая на объём).'],
+ [/ньютон/,'Законы Ньютона:\n1. Без действия сил тело покоится или движется равномерно и прямолинейно (в инерциальной системе).\n2. F = m·a.\n3. Сила действия равна силе противодействия и направлена противоположно.'],
+ [/закон[а-я]* ома|сила тока/,'Закон Ома для участка цепи: I = U / R.'],
+ [/кинетическ/,'Кинетическая энергия: E = m·v² / 2.'],
+ [/потенциальн/,'Потенциальная энергия тела над землёй: E = m·g·h.'],
+ [/давлени/,'Давление: p = F / S. Измеряется в паскалях.'],
+ [/свободн[а-я]* падени|ускорени[ея] свободного/,'Ускорение свободного падения у Земли: g ≈ 9,8 м/с².'],
+ [/сила тяжести/,'Сила тяжести: F = m·g.'],
+ [/мощност/,'Мощность: P = A / t (работа, делённая на время).'],
+ [/работ[аыу].*(физик|формул)|механическ[а-я]* работ/,'Механическая работа: A = F·s, если сила направлена по движению.']
+];
 async function askNroax(messages){
-  return 'Я пока заглушка. Скоро здесь будет отвечать настоящий Nroax.';
+  const q=messages[messages.length-1].text;
+  const math=algebra(q);if(math)return math;
+  const found=physics.find(p=>p[0].test(q.toLowerCase().replace(/ё/g,'е')));
+  if(found)return found[1];
+  return 'Пока я умею решать примеры, линейные и квадратные уравнения и отвечать на базовые вопросы по физике.';
 }
 
 function bubble(m){
