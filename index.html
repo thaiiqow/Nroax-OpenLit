@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#000000">
+<title>Nroax</title>
+<style>
+:root{--bg:#000;--fg:#fff;--mute:#8e8e93;--accent:#5b8df6;--tint:rgba(255,255,255,.07);--rim:rgba(255,255,255,.55);--line:rgba(128,128,128,.25);--seg:rgba(128,128,128,.22);--blur:10px;color-scheme:dark}
+:root[data-theme=light]{--bg:#f2f3f7;--fg:#000;--tint:rgba(255,255,255,.35);--rim:#fff;color-scheme:light}
+:root[data-glass=balanced]{--blur:18px}
+:root[data-glass=lite]{--blur:0px;--tint:rgba(128,128,128,.2)}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--fg);font:17px/1.4 -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(60% 35% at 15% 10%,rgba(40,70,170,.22),transparent),radial-gradient(70% 35% at 100% 95%,rgba(30,140,190,.25),transparent)}
+button,input,textarea{font:inherit;color:inherit;border:0;background:none}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* Liquid Glass */
+.glass{position:relative;isolation:isolate;border-radius:40px;background:var(--tint);
+ -webkit-backdrop-filter:blur(var(--blur)) saturate(190%) brightness(1.12);backdrop-filter:blur(var(--blur)) saturate(190%) brightness(1.12);
+ box-shadow:inset 0 0 14px -4px rgba(255,255,255,.28),inset 1px 2px 1px -1px var(--rim),inset -1px -2px 1px -1px var(--rim),0 10px 32px rgba(0,0,0,.28);
+ transition:transform .35s cubic-bezier(.3,1.8,.5,1)}
+.glass::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;
+ background:linear-gradient(135deg,var(--rim),transparent 30%,transparent 70%,var(--rim));
+ -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+.glass::after{content:"";position:absolute;inset:0;border-radius:inherit;z-index:-1;pointer-events:none;opacity:0;transition:opacity .3s;
+ background:radial-gradient(130px circle at var(--x,50%) var(--y,50%),rgba(255,255,255,.3),transparent 70%)}
+.glass.press{transform:scale(1.035)}.glass.press::after{opacity:1}
+
+header{position:fixed;z-index:2;top:calc(10px + env(safe-area-inset-top));left:16px;right:16px;display:flex;gap:12px;align-items:center}
+.round{width:52px;height:52px;flex:none;font-size:30px;font-weight:200;display:grid;place-items:center}
+.model{height:52px;padding:0 20px;display:flex;align-items:center;gap:8px;margin-right:auto}
+.model b{color:var(--accent)}.model span{color:var(--mute);font-size:14px}
+#log{position:absolute;inset:0;overflow-y:auto;padding:calc(86px + env(safe-area-inset-top)) 16px 120px;display:flex;flex-direction:column;gap:12px}
+#hello{margin:auto;text-align:center;font-size:32px;font-weight:800;line-height:1.5}
+#hello p:last-child{color:var(--mute)}
+.msg{max-width:85%;white-space:pre-wrap;overflow-wrap:anywhere}
+.me{align-self:flex-end;background:var(--accent);color:#fff;padding:10px 16px;border-radius:22px}
+.bot{align-self:flex-start}
+
+form{position:fixed;z-index:2;left:16px;right:16px;bottom:calc(12px + env(safe-area-inset-bottom));max-width:700px;margin:auto;display:flex;align-items:flex-end;padding:7px;min-height:64px}
+textarea{flex:1;min-width:0;resize:none;outline:0;padding:13px 18px;height:50px;max-height:130px;text-align:center}
+textarea:focus,textarea:not(:placeholder-shown){text-align:left}
+textarea::placeholder{color:var(--mute)}
+.send{width:50px;height:50px;flex:none;border-radius:50%;background:var(--accent);color:#fff;font-size:24px}
+textarea:placeholder-shown+.send{display:none}
+
+aside{position:fixed;inset:0;z-index:3;background:var(--bg);padding:calc(10px + env(safe-area-inset-top)) 24px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;overflow-y:auto}
+aside[hidden]{display:none}
+#close{align-self:flex-end}
+h2{font-size:19px;margin:28px 0 12px}
+#chats{color:var(--mute)}#chats button{display:block;padding:8px 0;color:var(--fg);text-align:left}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.seg{display:flex;background:var(--seg);border-radius:16px;padding:3px}
+.seg button{padding:9px 12px;border-radius:13px;color:var(--mute);font-size:15px;font-weight:600}
+.seg button.on{background:var(--bg);color:var(--fg)}
+#wipe{background:var(--seg);border-radius:14px;padding:12px 18px}
+.new{margin-top:auto;align-self:flex-start;background:var(--accent);color:#fff;font-weight:700;padding:17px 32px;flex:none}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+ <button class="glass round" id="menu" aria-label="Меню">=</button>
+ <div class="glass model"><b>Nroax</b><span>заглушка</span></div>
+ <button class="glass round" id="plus" aria-label="Новый чат">+</button>
+</header>
+<main id="log"></main>
+<form class="glass" id="form">
+ <textarea id="text" rows="1" placeholder="Спросите что угодно" aria-label="Сообщение"></textarea>
+ <button class="send" aria-label="Отправить">↑</button>
+</form>
+<aside id="side" hidden>
+ <button class="glass round" id="close" aria-label="Закрыть">×</button>
+ <h2>Чаты</h2><div id="chats"></div>
+ <h2>Внешний вид</h2>
+ <div class="row">Тема<div class="seg" data-key="theme"><button value="dark">Тёмная</button><button value="light">Светлая</button></div></div>
+ <div class="row">Стекло<div class="seg" data-key="glass"><button value="full">full</button><button value="balanced">balanced</button><button value="lite">lite</button></div></div>
+ <div class="row">Мои данные (только на этом устройстве)<button id="wipe">Стереть</button></div>
+ <button class="glass new" id="new">Новый чат</button>
+</aside>
+<script>
+const $=id=>document.getElementById(id);
+let data={theme:'dark',glass:'full',chats:[]},chat=null;
+try{Object.assign(data,JSON.parse(localStorage.getItem('nroax'))||{})}catch(e){}
+const save=()=>{try{localStorage.setItem('nroax',JSON.stringify(data))}catch(e){}};
+
+// сюда позже подключим настоящую модель
+async function askNroax(messages){
+  return 'Я пока заглушка. Скоро здесь будет отвечать настоящий Nroax.';
+}
+
+function bubble(m){
+  const d=document.createElement('div');
+  d.className='msg '+(m.role==='user'?'me':'bot');
+  d.textContent=m.text;$('log').append(d);$('log').scrollTop=1e9;
+}
+function open(c){
+  chat=c;$('side').hidden=true;
+  $('log').innerHTML=c?'':'<div id="hello"><p>Привет 👋</p><p>С чего начнём?</p></div>';
+  c&&c.messages.forEach(bubble);
+}
+function look(){
+  Object.assign(document.documentElement.dataset,{theme:data.theme,glass:data.glass});
+  document.querySelectorAll('.seg').forEach(s=>[...s.children].forEach(b=>b.classList.toggle('on',b.value===data[s.dataset.key])));
+}
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{data[b.parentNode.dataset.key]=b.value;save();look()});
+$('menu').onclick=()=>{
+  $('chats').textContent=data.chats.length?'':'Чатов пока нет';
+  data.chats.forEach(c=>{const b=document.createElement('button');b.textContent=c.messages[0].text.slice(0,40);b.onclick=()=>open(c);$('chats').append(b)});
+  $('side').hidden=false;
+};
+$('close').onclick=()=>$('side').hidden=true;
+$('plus').onclick=$('new').onclick=()=>open(null);
+$('wipe').onclick=()=>{
+  const b=$('wipe');
+  if(b.textContent==='Стереть'){b.textContent='Точно стереть?';return}
+  data.chats=[];save();b.textContent='Стереть';open(null);
+};
+
+const t=$('text');
+t.oninput=()=>{t.style.height='50px';t.style.height=t.scrollHeight+'px'};
+t.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('form').requestSubmit()}};
+$('form').onsubmit=async e=>{
+  e.preventDefault();
+  const text=t.value.trim();if(!text)return;
+  if(!chat){chat={messages:[]};data.chats.unshift(chat);$('log').innerHTML=''}
+  const c=chat,add=m=>{c.messages.push(m);save();if(chat===c)bubble(m)};
+  add({role:'user',text});t.value='';t.oninput();
+  add({role:'bot',text:await askNroax(c.messages)});
+};
+
+// блик за пальцем и упругое нажатие
+document.querySelectorAll('.glass').forEach(g=>{
+  const move=e=>{const r=g.getBoundingClientRect();g.style.setProperty('--x',e.clientX-r.left+'px');g.style.setProperty('--y',e.clientY-r.top+'px')};
+  g.onpointerdown=e=>{move(e);g.classList.add('press')};
+  g.onpointermove=move;
+  g.onpointerup=g.onpointerleave=g.onpointercancel=()=>g.classList.remove('press');
+});
+look();open(null);
+</script>
+</body>
+</html>
