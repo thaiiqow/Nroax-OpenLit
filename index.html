@@ -131,14 +131,51 @@ function parse(s){ // выражение -> многочлен [c0,c1,c2]
   const r=sum();if(i<s.length||r.some(x=>!isFinite(x)))bad();return r;
 }
 const fmt=n=>String(Math.round(n*1e6)/1e6||0).replace('.',',');
+// слова -> математические знаки
+function words(t){
+  return t.toLowerCase().replace(/ё/g,'е')
+    .replace(/(найди(те)?|реши(те|ть)?|вычисли(те)?|посчитай(те)?|чему равен|чему равно|сколько будет|разложи(те)?( на множители)?|сократи(те)?( дробь)?)/g,'')
+    .replace(/(корни |корень )?уравнени[ея]|пример|квадратный трехчлен/g,'')
+    .replace(/(квадратный )?корень (квадратный )?(из )?(числа )?/g,'√')
+    .replace(/в квадрате/g,'^2').replace(/в кубе/g,'^3')
+    .replace(/плюс/g,'+').replace(/минус/g,'-').replace(/(умножить|помножить) на/g,'*').replace(/(раз)?делить на/g,'/')
+    .replace(/(\d+(?:[.,]\d+)?)\s*(%|процент[а-я]*) (от )?(\d+(?:[.,]\d+)?)/g,'$1/100*$4')
+    .replace(/х/g,'x').replace(/²/g,'^2').replace(/[·×]/g,'*').replace(/[:÷]/g,'/').replace(/[−–—]/g,'-')
+    .replace(/,/g,'.').replace(/\s/g,'').replace(/^[:.]+/,'').replace(/[=?.]+$/,'');
+}
+const diff=(l,r='0')=>{const a=parse(l),b=parse(r);return a.map((v,n)=>v-b[n])};
+const roots=([c,b,a])=>{if(!a)return b?[-c/b]:[];const D=b*b-4*a*c;return D<0?[]:D?[(-b+Math.sqrt(D))/(2*a),(-b-Math.sqrt(D))/(2*a)]:[-b/(2*a)]};
+const bracket=r=>r?`(x ${r>0?'−':'+'} ${fmt(Math.abs(r))})`:'x';
+const factor=p=>{const a=p[2],r=roots(p);if(!r.length)return null;return (a===1?'':a===-1?'−':fmt(a))+(r.length===1?bracket(r[0])+'²':r.map(bracket).join(''))};
+function special(t){
+  const low=t.toLowerCase().replace(/[−–—]/g,'-');
+  const made=/уравнени.*корни.*?(-?\d+)\s*и\s*(-?\d+)/.exec(low);
+  if(made){const m=+made[1],n=+made[2],term=(k,v)=>k?` ${k<0?'−':'+'} ${Math.abs(k)===1&&v?'':fmt(Math.abs(k))}${v}`:'';
+    return `По теореме Виета: x²${term(-(m+n),'x')}${term(m*n,'')} = 0`}
+  const s=words(t);
+  const root=/^√(\d{1,9})$/.exec(s);
+  if(root){const n=+root[1];let k=Math.floor(Math.sqrt(n));while(k>1&&n%(k*k))k--;
+    const rest=n/(k*k||1),v=Math.sqrt(n);
+    return Number.isInteger(v)?`√${n} = ${v}`:`√${n} = ${k>1?k+'√'+rest+' ':''}≈ ${fmt(v)}`}
+  const fr=/^\(([\dx+\-*^.]+)\)\/\(([\dx+\-*^.]+)\)(=0)?$/.exec(s);
+  if(fr)try{
+    const top=diff(fr[1]),low2=diff(fr[2]);if(low2[2]||!low2[1])return null;
+    const bad=-low2[0]/low2[1],r=roots(top);
+    if(fr[3]){const ok=r.filter(x=>Math.abs(x-bad)>1e-9);return `Знаменатель не равен нулю: x ≠ ${fmt(bad)}\n`+(ok.length?'Ответ: x = '+ok.map(fmt).join('; '):'Решений нет.')}
+    if(top[2]&&r.some(x=>Math.abs(x-bad)<1e-9)){const other=r.length>1?r.find(x=>Math.abs(x-bad)>1e-9):bad,k=top[2]/low2[1];
+      return `Числитель: ${factor(top)}\nПосле сокращения: ${k===1?'':fmt(k)}${bracket(other)}, где x ≠ ${fmt(bad)}`}
+    return 'Эта дробь не сокращается.';
+  }catch(e){}
+  return null;
+}
 function algebra(text){
-  const s=text.toLowerCase().replace(/реши(ть)?|уравнение|пример|вычисли|посчитай|сколько будет/g,'')
-    .replace(/х/g,'x').replace(/²/g,'^2').replace(/[·×]/g,'*').replace(/[:÷]/g,'/').replace(/[−–]/g,'-')
-    .replace(/,/g,'.').replace(/\s/g,'').replace(/[=?.]+$/,'');
+  const extra=special(text);if(extra)return extra;
+  const s=words(text);
   if(!/\d|x/.test(s)||!/^[\dx+\-*\/^().=√]+$/.test(s))return null;
   try{
     const p=s.split('=');
-    if(p.length===1){const r=parse(s);return r[1]||r[2]?'Чтобы решить уравнение, напиши его со знаком «=».':'Ответ: '+fmt(r[0])}
+    if(p.length===1){const r=parse(s);if(r[2]){const f=factor(r);return f?'Разложение на множители: '+f:'На множители не раскладывается.'}
+      return r[1]?'Чтобы решить уравнение, напиши его со знаком «=».':'Ответ: '+fmt(r[0])}
     if(p.length!==2)return null;
     const l=parse(p[0]),r=parse(p[1]),[c,b,a]=l.map((v,n)=>v-r[n]);
     if(!a&&!b)return c?'Решений нет.':'Подходит любое x.';
@@ -258,13 +295,15 @@ const lib=src=>loaded[src]||=new Promise((ok,no)=>{const s=document.createElemen
 
 function findMath(text){
   const out=[];
-  for(const line of text.split('\n')){
+  for(let line of text.split('\n')){
+    // распознаватель часто читает маленькую двойку как ? * " ° или обычную 2
+    line=line.replace(/([xхXХ])\s*(?:[²?*°"'’”]|2(?!\d))(?=\s*(?:[+\-=—–−)]|$))/g,'$1²');
     const clean=line.replace(/^\s*(№\s*)?\d+\s*[).]\s+/,'').replace(/[—–−]/g,'-');
     for(let part of clean.match(/[0-9xх(√\-][0-9xх+\-*\/^().,=√²·×÷:\s]*/g)||[]){
       part=part.trim().replace(/[.,:]+$/,'');
       if(!/\d/.test(part)||!/[\dxх)²]\s*[+\-*\/^=·×÷:]\s*[\dxх(√\-]/.test(part))continue;
       const a=algebra(part);
-      if(a&&!a.startsWith('Такой'))out.push(part+'\n'+a);
+      if(a&&!a.startsWith('Такой')&&!a.startsWith('Чтобы'))out.push(part+'\n'+a);
     }
   }
   return out;
@@ -273,7 +312,10 @@ let ocr;
 async function readText(img){
   await lib('tesseract.js@5.1.1/dist/tesseract.min.js');
   ocr||=Tesseract.createWorker('rus+eng').catch(e=>{ocr=null;throw e});
-  const {data}=await (await ocr).recognize(img);
+  const pic=new Image();pic.src=img;await pic.decode();
+  const cv=document.createElement('canvas');cv.width=pic.width*2;cv.height=pic.height*2;
+  cv.getContext('2d').drawImage(pic,0,0,cv.width,cv.height);
+  const {data}=await (await ocr).recognize(cv);
   return data.confidence>45?data.text.trim():'';
 }
 let net;
