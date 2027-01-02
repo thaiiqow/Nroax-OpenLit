@@ -125,7 +125,7 @@ form.has-file .send{display:block!important}
  <div class="row">Мои данные (только на этом устройстве)<button id="wipe">Стереть</button></div>
  <button class="glass new" id="new">Новый чат</button>
 </aside>
-<script src="ando.js"></script>
+<script src="ando.js?v=2"></script>
 <script>
 const $=id=>document.getElementById(id);
 let data={theme:'dark',glass:'full',chats:[]},chat=null;
@@ -509,7 +509,7 @@ $('form').onsubmit=async e=>{
   if(data.model==='ando'&&!img){
     const card=typeof Ando!=='undefined'&&Ando.parse(text);
     if(card){add({role:'bot',text:'',card:Ando.start(card)});return}
-    add({role:'bot',text:typeof Ando==='undefined'?'Не удалось загрузить ando.js. Проверь, что файл лежит рядом с index.html.':'Ando пока умеет отвечать только живыми карточками. Попробуй: «сколько до Луны», «сколько варить яйцо вкрутую», «таймер 2 минуты», «скидка 20% от 1500», «брось два кубика» или «нарисуй синюю розу».'});
+    add({role:'bot',text:typeof Ando==='undefined'?'Не удалось загрузить ando.js. Проверь, что файл лежит рядом с index.html.':'Ando пока умеет отвечать только живыми карточками. Попробуй: «сколько до Луны», «сколько варить яйцо вкрутую», «таймер 2 минуты», «скидка 20% от 1500», «брось два кубика», «нарисуй синюю розу», «изобрази флаг Вьетнама» или «покажи солнечную систему».'});
     return;
   }
   const start=Date.now(),thought={time:0,steps:[]};
