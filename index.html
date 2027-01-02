@@ -89,14 +89,26 @@ form.has-file .send{display:block!important}
 .map.full{position:fixed;inset:0;z-index:5;height:auto;border-radius:0;margin:0;padding-top:env(safe-area-inset-top)}
 .map.full>button{top:calc(10px + env(safe-area-inset-top))}
 .pin{background:var(--accent);color:#fff;border:2px solid #fff;border-radius:50%;text-align:center;font:700 13px/24px system-ui}
+#models.glass{position:fixed;z-index:4;top:calc(70px + env(safe-area-inset-top));left:80px;width:260px;border-radius:30px;padding:10px;--blur:30px;background:rgba(80,80,90,.35)}
+#models[hidden]{display:none}
+#models button{display:block;width:100%;text-align:left;padding:10px 12px 10px 40px;position:relative}
+#models small{display:block;color:var(--mute);font-size:14px}
+#models button.on::before{content:"✓";position:absolute;left:14px}
+.ando{width:min(100%,420px);min-width:min(86vw,420px);border-radius:24px;padding:10px 18px 16px;display:flex;flex-direction:column}
+.ando canvas{width:100%;aspect-ratio:32/21}
+.ando b{font-size:32px;line-height:1.15}.ando small{font-size:13px;opacity:.7}
 </style>
 </head>
 <body>
 <header>
  <button class="glass round" id="menu" aria-label="Меню">=</button>
- <div class="glass model"><b>Nroax</b><span>бета</span></div>
+ <button class="glass model" id="model"><b id="modelName">Congrie-27.1</b><span>⌄</span></button>
  <button class="glass round" id="plus" aria-label="Новый чат">+</button>
 </header>
+<div class="glass" id="models" hidden>
+ <button data-model="congrie"><b>Congrie-27.1</b><small>Чат, примеры, поиск, карта</small></button>
+ <button data-model="ando"><b>Ando</b><small>Живые визуальные ответы</small></button>
+</div>
 <main id="log"></main>
 <form class="glass" id="form">
  <button type="button" class="add" id="attach" aria-label="Прикрепить фото">+</button>
@@ -113,6 +125,7 @@ form.has-file .send{display:block!important}
  <div class="row">Мои данные (только на этом устройстве)<button id="wipe">Стереть</button></div>
  <button class="glass new" id="new">Новый чат</button>
 </aside>
+<script src="ando.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 let data={theme:'dark',glass:'full',chats:[]},chat=null;
@@ -458,6 +471,7 @@ function bubble(m){
   if(m.link){const a=document.createElement('a');a.className='source';a.href=m.link;a.target='_blank';a.textContent='Источник: Википедия';d.append(a)}
   if(m.thought)d.prepend(thinkBlock(m.thought));
   if(m.map){const box=document.createElement('div');box.className='map';d.prepend(box);setTimeout(()=>drawMap(box,m.map))}
+  if(m.card&&window.Ando){d.textContent='';d.append(Ando.card(m.card))}
   $('log').append(d);$('log').scrollTop=1e9;
 }
 function open(c){
@@ -491,7 +505,9 @@ $('form').onsubmit=async e=>{
   const text=t.value.trim(),img=photo,big=full;if(!text&&!img)return;setPhoto(null);
   if(!chat){chat={messages:[]};data.chats.unshift(chat);$('log').innerHTML=''}
   const c=chat,add=m=>{c.messages.push(m);save();if(chat===c)bubble(m)};
-  add({role:'user',text,images:img?[img]:[]});t.value='';t.oninput();
+  draft.clear();add({role:'user',text,images:img?[img]:[]});t.value='';t.oninput();
+  const card=data.model==='ando'&&!img&&window.Ando&&Ando.parse(text);
+  if(card){add({role:'bot',text:'',card:Ando.start(card)});return}
   const start=Date.now(),thought={time:0,steps:[]};
   const wait=document.createElement('div'),out=document.createElement('div'),box=thinkBlock(thought);
   wait.className='msg bot';wait.append(box,out);$('log').append(wait);$('log').scrollTop=1e9;
@@ -520,6 +536,26 @@ $('file').onchange=()=>{
   };
   img.src=url;
 };
+
+// выбор модели
+function showModel(){
+  $('modelName').textContent=data.model==='ando'?'Ando':'Congrie-27.1';
+  document.querySelectorAll('#models button').forEach(b=>b.classList.toggle('on',b.dataset.model===(data.model||'congrie')));
+}
+$('model').onclick=e=>{e.stopPropagation();$('models').hidden=!$('models').hidden};
+document.addEventListener('click',()=>$('models').hidden=true);
+document.querySelectorAll('#models button').forEach(b=>b.onclick=()=>{data.model=b.dataset.model;save();showModel();draft.clear()});
+// Ando показывает карточку уже во время набора
+const draft={el:null,key:'',clear(){this.el?.remove();this.el=null;this.key=''}};
+t.addEventListener('input',()=>{
+  const c=data.model==='ando'&&window.Ando&&Ando.parse(t.value),key=c?JSON.stringify(c):'';
+  if(key===draft.key)return;
+  const prev=draft.el?.firstChild.points();draft.clear();if(!c)return;
+  $('hello')?.remove();
+  draft.el=document.createElement('div');draft.el.className='msg bot';draft.el.append(Ando.card(c,prev));draft.key=key;
+  $('log').append(draft.el);$('log').scrollTop=1e9;
+});
+showModel();
 
 // блик за пальцем и упругое нажатие
 document.querySelectorAll('.glass').forEach(g=>{
