@@ -471,7 +471,7 @@ function bubble(m){
   if(m.link){const a=document.createElement('a');a.className='source';a.href=m.link;a.target='_blank';a.textContent='Источник: Википедия';d.append(a)}
   if(m.thought)d.prepend(thinkBlock(m.thought));
   if(m.map){const box=document.createElement('div');box.className='map';d.prepend(box);setTimeout(()=>drawMap(box,m.map))}
-  if(m.card&&window.Ando){d.textContent='';d.append(Ando.card(m.card))}
+  if(m.card&&typeof Ando!=='undefined'){d.textContent='';d.append(Ando.card(m.card))}
   $('log').append(d);$('log').scrollTop=1e9;
 }
 function open(c){
@@ -506,8 +506,12 @@ $('form').onsubmit=async e=>{
   if(!chat){chat={messages:[]};data.chats.unshift(chat);$('log').innerHTML=''}
   const c=chat,add=m=>{c.messages.push(m);save();if(chat===c)bubble(m)};
   draft.clear();add({role:'user',text,images:img?[img]:[]});t.value='';t.oninput();
-  const card=data.model==='ando'&&!img&&window.Ando&&Ando.parse(text);
-  if(card){add({role:'bot',text:'',card:Ando.start(card)});return}
+  if(data.model==='ando'&&!img){
+    const card=typeof Ando!=='undefined'&&Ando.parse(text);
+    if(card){add({role:'bot',text:'',card:Ando.start(card)});return}
+    add({role:'bot',text:typeof Ando==='undefined'?'Не удалось загрузить ando.js. Проверь, что файл лежит рядом с index.html.':'Ando пока умеет отвечать только живыми карточками. Попробуй: «сколько до Луны», «сколько варить яйцо вкрутую», «таймер 2 минуты», «скидка 20% от 1500», «брось два кубика» или «нарисуй синюю розу».'});
+    return;
+  }
   const start=Date.now(),thought={time:0,steps:[]};
   const wait=document.createElement('div'),out=document.createElement('div'),box=thinkBlock(thought);
   wait.className='msg bot';wait.append(box,out);$('log').append(wait);$('log').scrollTop=1e9;
@@ -548,7 +552,7 @@ document.querySelectorAll('#models button').forEach(b=>b.onclick=()=>{data.model
 // Ando показывает карточку уже во время набора
 const draft={el:null,key:'',clear(){this.el?.remove();this.el=null;this.key=''}};
 t.addEventListener('input',()=>{
-  const c=data.model==='ando'&&window.Ando&&Ando.parse(t.value),key=c?JSON.stringify(c):'';
+  const c=data.model==='ando'&&typeof Ando!=='undefined'&&Ando.parse(t.value),key=c?JSON.stringify(c):'';
   if(key===draft.key)return;
   const prev=draft.el?.firstChild.points();draft.clear();if(!c)return;
   $('hello')?.remove();
