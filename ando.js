@@ -1,5 +1,5 @@
 // Ando: ответы живыми карточками из частиц
-const Ando=(()=>{
+window.Ando=(()=>{
 const N=2400,R=Math.random,T=Math.PI*2;
 const num=s=>parseFloat(s.replace(',','.'));
 const COLORS={син:215,голуб:200,красн:355,желт:48,фиолет:275,розов:335,бел:null};
